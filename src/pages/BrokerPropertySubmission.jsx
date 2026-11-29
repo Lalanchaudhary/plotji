@@ -7,7 +7,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Compass,
   Home,
   Layers3,
@@ -36,14 +38,14 @@ const BHK_OPTIONS = ["Studio / 1RK", "1 BHK", "2 BHK", "3 BHK", "4+ BHK"];
 const FURNISHING_OPTIONS = ["Furnished", "Semi Furnished", "Un-furnished"];
 const VILLA_BHK_OPTIONS = ["1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK", "6+ BHK"];
 const VILLA_FLOOR_OPTIONS = ["G+1", "G+2", "G+3", "G+4"];
-const AREA_UNITS = [{ value: "sqft", label: "Sq. Ft." }, { value: "sqyd", label: "Sq. Yd." }, { value: "sqm", label: "Sq. M." }];
+const AREA_UNITS = [{ value: "sqft", label: "Sq. Ft." }, { value: "sqyd", label: "Gaj" }, { value: "sqm", label: "Sq. M." }];
 const PATTA_OPTIONS = ["JDA", "Society", "Nagar Nigam"];
 const PLOT_STATUS_OPTIONS = ["Residential", "Commercial", "Mixed Use"];
 const FACING_OPTIONS = [{ value: "E", label: "East" }, { value: "S", label: "South" }, { value: "W", label: "West" }, { value: "N", label: "North" }, { value: "E/S", label: "East / South" }, { value: "S/W", label: "South / West" }, { value: "W/N", label: "West / North" }, { value: "N/E", label: "North / East" }];
 const ROAD_WIDTH_OPTIONS = [30, 40, 60, 80, 100, 160, 200];
 const FACING_LABELS = Object.fromEntries(FACING_OPTIONS.map(({ value, label }) => [value, label]));
-const PLOT_DEFAULTS = { plotNumber: "", area: "", areaUnit: "sqft", priceAmount: "", length: "", width: "", roadWidth: "", pattaType: "", plotStatus: "", features: [], facing: "" };
-const VILLA_DEFAULTS = { plotNumber: "", bhk: "", furnishingStatus: "", floorConfiguration: "", area: "", areaUnit: "sqft", priceAmount: "", length: "", width: "", pattaType: "" };
+const PLOT_DEFAULTS = { plotNumber: "", area: "", areaUnit: "sqft", priceAmount: "", pricePerUnit: "", priceMode: "total", length: "", width: "", roadWidth: "", pattaType: "", plotStatus: "", features: [], facing: "" };
+const VILLA_DEFAULTS = { plotNumber: "", bhk: "", furnishingStatus: "", floorConfiguration: "", area: "", areaUnit: "sqft", priceAmount: "", pricePerUnit: "", priceMode: "total", length: "", width: "", pattaType: "" };
 const STEPS = ["Property Details", "Images & Contact"];
 const EMPTY_PROPERTY = {
   propertyType: "",
@@ -76,6 +78,64 @@ function readSavedContact() {
 function money(value, maximumFractionDigits = 2) {
   if (!Number.isFinite(Number(value))) return "";
   return Number(value).toLocaleString("en-IN", { maximumFractionDigits });
+}
+
+function StyledDropdown({ id, ariaLabel, value, onChange, options, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const selected = options.find((option) => String(option.value) === String(value));
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const closeOnOutsidePress = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsidePress);
+    document.addEventListener("touchstart", closeOnOutsidePress);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsidePress);
+      document.removeEventListener("touchstart", closeOnOutsidePress);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        id={id}
+        type="button"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
+        onClick={() => setOpen((current) => !current)}
+        className={`flex min-h-14 w-full items-center justify-between rounded-xl border bg-white px-4 text-left text-sm font-medium shadow-sm outline-none transition focus-visible:ring-2 focus-visible:ring-blue-200 ${open ? "border-blue-500 ring-2 ring-blue-100" : "border-blue-100 hover:border-blue-300"}`}
+      >
+        <span className={selected ? "text-[#102B53]" : "text-slate-500"}>{selected?.label || placeholder}</span>
+        <ChevronDown className={`ml-3 h-4 w-4 shrink-0 text-blue-700 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div role="listbox" aria-label={ariaLabel} className="absolute inset-x-0 top-[calc(100%+8px)] z-50 max-h-64 space-y-1 overflow-y-auto rounded-2xl border border-blue-200 bg-white p-2 shadow-[0_16px_40px_-12px_rgba(15,54,112,0.28)]">
+          {options.map((option) => {
+            const isSelected = String(option.value) === String(value);
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => { onChange(option.value); setOpen(false); }}
+                className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-3 text-left text-sm transition-colors ${isSelected ? "border-blue-200 bg-blue-50 font-semibold text-blue-800" : "border-transparent text-[#102B53] hover:border-blue-100 hover:bg-blue-50/70"}`}
+              >
+                {option.label}
+                {isSelected && <Check className="ml-3 h-4 w-4 text-blue-700" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function BrokerPropertySubmission() {
@@ -138,12 +198,46 @@ export default function BrokerPropertySubmission() {
   };
 
   const updatePlotDetails = (field, value) => {
-    setPlotDetails((current) => ({ ...current, [field]: value }));
+    setPlotDetails((current) => {
+      const next = { ...current, [field]: value };
+      if (field === "priceAmount") {
+        next.priceMode = "total";
+        next.pricePerUnit = Number(value) > 0 && Number(current.area) > 0 ? String(Number(value) / Number(current.area)) : "";
+      } else if (field === "pricePerUnit") {
+        next.priceMode = "unit";
+        next.priceAmount = Number(value) > 0 && Number(current.area) > 0 ? String(Number(value) * Number(current.area)) : "";
+      } else if (field === "area") {
+        if (current.priceMode === "unit" && Number(current.pricePerUnit) > 0 && Number(value) > 0) next.priceAmount = String(Number(current.pricePerUnit) * Number(value));
+        else if (Number(current.priceAmount) > 0 && Number(value) > 0) next.pricePerUnit = String(Number(current.priceAmount) / Number(value));
+        else next.pricePerUnit = "";
+      } else if (field === "areaUnit") {
+        if (current.priceMode === "unit" && Number(current.pricePerUnit) > 0 && Number(current.area) > 0) next.priceAmount = String(Number(current.pricePerUnit) * Number(current.area));
+        else if (Number(current.priceAmount) > 0 && Number(current.area) > 0) next.pricePerUnit = String(Number(current.priceAmount) / Number(current.area));
+      }
+      return next;
+    });
     setErrors((current) => ({ ...current, [`plot_${field}`]: "" }));
   };
 
   const updateVillaDetails = (field, value) => {
-    setVillaDetails((current) => ({ ...current, [field]: value }));
+    setVillaDetails((current) => {
+      const next = { ...current, [field]: value };
+      if (field === "priceAmount") {
+        next.priceMode = "total";
+        next.pricePerUnit = Number(value) > 0 && Number(current.area) > 0 ? String(Number(value) / Number(current.area)) : "";
+      } else if (field === "pricePerUnit") {
+        next.priceMode = "unit";
+        next.priceAmount = Number(value) > 0 && Number(current.area) > 0 ? String(Number(value) * Number(current.area)) : "";
+      } else if (field === "area") {
+        if (current.priceMode === "unit" && Number(current.pricePerUnit) > 0 && Number(value) > 0) next.priceAmount = String(Number(current.pricePerUnit) * Number(value));
+        else if (Number(current.priceAmount) > 0 && Number(value) > 0) next.pricePerUnit = String(Number(current.priceAmount) / Number(value));
+        else next.pricePerUnit = "";
+      } else if (field === "areaUnit") {
+        if (current.priceMode === "unit" && Number(current.pricePerUnit) > 0 && Number(current.area) > 0) next.priceAmount = String(Number(current.pricePerUnit) * Number(current.area));
+        else if (Number(current.priceAmount) > 0 && Number(current.area) > 0) next.pricePerUnit = String(Number(current.priceAmount) / Number(current.area));
+      }
+      return next;
+    });
     setErrors((current) => ({ ...current, [`villa_${field}`]: "" }));
   };
 
@@ -165,7 +259,7 @@ export default function BrokerPropertySubmission() {
     }
     if (property.propertyType === "Plot") {
       if (!(Number(plotDetails.area) > 0)) nextErrors.plot_area = "Enter plot area.";
-      if (!(Number(plotDetails.priceAmount) > 0)) nextErrors.plot_priceAmount = "Enter the total price.";
+      if (!(Number(plotDetails.priceAmount) > 0) && !(Number(plotDetails.pricePerUnit) > 0)) nextErrors.plot_priceAmount = "Enter the total price or price per unit.";
       if (!(Number(plotDetails.length) > 0)) nextErrors.plot_length = "Enter plot length in feet.";
       if (!(Number(plotDetails.width) > 0)) nextErrors.plot_width = "Enter plot width in feet.";
       if (!(Number(plotDetails.roadWidth) > 0)) nextErrors.plot_roadWidth = "Enter the road width.";
@@ -174,9 +268,8 @@ export default function BrokerPropertySubmission() {
       if (!villaDetails.bhk) nextErrors.villa_bhk = "Choose the number of bedrooms.";
       if (!villaDetails.furnishingStatus) nextErrors.villa_furnishingStatus = "Choose the furnishing status.";
       if (!(Number(villaDetails.area) > 0)) nextErrors.villa_area = "Enter built-up area.";
-      if (!(Number(villaDetails.priceAmount) > 0)) nextErrors.villa_priceAmount = "Enter the total price.";
+      if (!(Number(villaDetails.priceAmount) > 0) && !(Number(villaDetails.pricePerUnit) > 0)) nextErrors.villa_priceAmount = "Enter the total price or price per unit.";
     }
-    const linkedHighRise = property.propertyType === "Flat" && property.buildingType === "High Rise";
     const lowRiseFlat = property.propertyType === "Flat" && property.buildingType === "Low Rise";
     const locationRequired = property.propertyType === "Plot" || property.propertyType === "Villa" || lowRiseFlat;
     if (property.propertyType === "Flat") {
@@ -192,10 +285,6 @@ export default function BrokerPropertySubmission() {
     if (locationRequired) {
       if (lowRiseFlat && !property.fullAddress.trim()) nextErrors.fullAddress = "Enter the full property address.";
       if (property.latitude === "" || property.longitude === "") nextErrors.mapLocation = "Mark the property location on the map.";
-    }
-    if (linkedHighRise) {
-      nextErrors.fullAddress = "";
-      nextErrors.mapLocation = "";
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -601,13 +690,16 @@ export default function BrokerPropertySubmission() {
                         <label htmlFor="plot-area" className="mb-2 flex items-center gap-2 text-sm font-bold text-[#102B53]"><Maximize2 className="h-4 w-4 text-blue-700" />Area <span className="text-red-600">*</span></label>
                         <div className="flex gap-2">
                           <Input id="plot-area" type="number" min="0.01" step="any" value={plotDetails.area} onChange={(event) => updatePlotDetails("area", event.target.value)} placeholder="e.g. 150" className="min-h-12 rounded-xl border-blue-100 shadow-sm placeholder:text-slate-400 focus-visible:ring-blue-200" />
-                          <select aria-label="Plot area unit" value={plotDetails.areaUnit} onChange={(event) => updatePlotDetails("areaUnit", event.target.value)} className="min-h-12 rounded-xl border border-blue-100 bg-white px-3 text-sm font-semibold text-[#102B53] shadow-sm">{AREA_UNITS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</select>
+                          <div className="w-36 shrink-0"><StyledDropdown id="plot-area-unit" ariaLabel="Plot area unit" value={plotDetails.areaUnit} onChange={(value) => updatePlotDetails("areaUnit", value)} options={AREA_UNITS} placeholder="Unit" /></div>
                         </div>
                         {errors.plot_area && <p className="mt-1 text-xs text-red-600">{errors.plot_area}</p>}
                       </div>
                       <div>
                         <label htmlFor="plot-price" className="mb-1 block text-sm font-semibold">{property.purpose === "Rent" ? "Monthly Rent" : "Price Total"} (₹) <span className="text-red-600">*</span></label>
-                        <Input id="plot-price" type="number" min="1" step="1" inputMode="numeric" value={plotDetails.priceAmount} onChange={(event) => updatePlotDetails("priceAmount", event.target.value)} placeholder="e.g. 5,000,000" className="min-h-11" />
+                        <div className="grid grid-cols-2 gap-3">
+                          <div><label htmlFor="plot-price" className="mb-1 block text-xs font-semibold text-slate-600">Total Price (₹)</label><Input id="plot-price" type="number" min="1" step="1" inputMode="numeric" value={plotDetails.priceAmount} onChange={(event) => updatePlotDetails("priceAmount", event.target.value)} placeholder="Total price" className="min-h-12 rounded-xl border-blue-100 shadow-sm placeholder:text-slate-400 focus-visible:ring-blue-200" /></div>
+                          <div><label htmlFor="plot-price-per-unit" className="mb-1 block text-xs font-semibold text-slate-600">Per {AREA_UNITS.find((unit) => unit.value === plotDetails.areaUnit)?.label || "Unit"} (₹)</label><Input id="plot-price-per-unit" type="number" min="0.01" step="any" inputMode="decimal" value={plotDetails.pricePerUnit} onChange={(event) => updatePlotDetails("pricePerUnit", event.target.value)} placeholder="Price per unit" className="min-h-12 rounded-xl border-blue-100 shadow-sm placeholder:text-slate-400 focus-visible:ring-blue-200" /></div>
+                        </div>
                         {Number(plotDetails.priceAmount) > 0 && Number(plotDetails.area) > 0 && <p className="mt-1 text-xs font-semibold text-emerald-700">Approx. ₹{money(Number(plotDetails.priceAmount) / Number(plotDetails.area), 0)} per {AREA_UNITS.find((unit) => unit.value === plotDetails.areaUnit)?.label}</p>}
                         {errors.plot_priceAmount && <p className="mt-1 text-xs text-red-600">{errors.plot_priceAmount}</p>}
                       </div>
@@ -618,16 +710,16 @@ export default function BrokerPropertySubmission() {
                       </div>
                       <div>
                         <label htmlFor="plot-road-width" className="mb-2 flex items-center gap-2 text-sm font-bold text-[#102B53]"><Route className="h-4 w-4 text-blue-700" />Road Width (ft) <span className="text-red-600">*</span></label>
-                        <select id="plot-road-width" value={plotDetails.roadWidth} onChange={(event) => updatePlotDetails("roadWidth", event.target.value)} className="min-h-12 w-full rounded-xl border border-blue-100 bg-white px-3 text-sm font-medium text-[#102B53] shadow-sm"><option value="">Select road width</option>{ROAD_WIDTH_OPTIONS.map((width) => <option key={width} value={width}>{width} ft</option>)}</select>
+                        <StyledDropdown id="plot-road-width" ariaLabel="Road width in feet" value={plotDetails.roadWidth} onChange={(value) => updatePlotDetails("roadWidth", value)} options={ROAD_WIDTH_OPTIONS.map((width) => ({ value: width, label: `${width} ft` }))} placeholder="Select road width" />
                         {errors.plot_roadWidth && <p className="mt-1 text-xs text-red-600">{errors.plot_roadWidth}</p>}
                       </div>
                       <div>
                         <label htmlFor="plot-patta" className="mb-2 flex items-center gap-2 text-sm font-bold text-[#102B53]"><Layers3 className="h-4 w-4 text-blue-700" />Patta <span className="font-medium text-slate-500">(optional)</span></label>
-                        <select id="plot-patta" value={plotDetails.pattaType} onChange={(event) => updatePlotDetails("pattaType", event.target.value)} className="min-h-12 w-full rounded-xl border border-blue-100 bg-white px-3 text-sm font-medium text-[#102B53] shadow-sm"><option value="">Select patta type</option>{PATTA_OPTIONS.map((option) => <option key={option}>{option}</option>)}</select>
+                        <StyledDropdown id="plot-patta" ariaLabel="Patta type" value={plotDetails.pattaType} onChange={(value) => updatePlotDetails("pattaType", value)} options={PATTA_OPTIONS.map((option) => ({ value: option, label: option }))} placeholder="Select patta type" />
                       </div>
                       <div>
                         <label htmlFor="plot-status" className="mb-2 flex items-center gap-2 text-sm font-bold text-[#102B53]"><Layers3 className="h-4 w-4 text-blue-700" />Status <span className="font-medium text-slate-500">(optional)</span></label>
-                        <select id="plot-status" value={plotDetails.plotStatus} onChange={(event) => updatePlotDetails("plotStatus", event.target.value)} className="min-h-12 w-full rounded-xl border border-blue-100 bg-white px-3 text-sm font-medium text-[#102B53] shadow-sm"><option value="">Select use</option>{PLOT_STATUS_OPTIONS.map((option) => <option key={option}>{option}</option>)}</select>
+                        <StyledDropdown id="plot-status" ariaLabel="Plot status" value={plotDetails.plotStatus} onChange={(value) => updatePlotDetails("plotStatus", value)} options={PLOT_STATUS_OPTIONS.map((option) => ({ value: option, label: option }))} placeholder="Select use" />
                       </div>
                     </div>
                     <fieldset>
@@ -669,7 +761,10 @@ export default function BrokerPropertySubmission() {
                       </div>
                       <div>
                         <label htmlFor="villa-price" className="mb-1 block text-sm font-semibold">{property.purpose === "Rent" ? "Monthly Rent" : "Price Total"} (₹) <span className="text-red-600">*</span></label>
-                        <Input id="villa-price" type="number" min="1" step="1" inputMode="numeric" value={villaDetails.priceAmount} onChange={(event) => updateVillaDetails("priceAmount", event.target.value)} placeholder="e.g. 12,500,000" className="min-h-12 rounded-xl border-blue-100 shadow-sm placeholder:text-slate-400 focus-visible:ring-blue-200" />
+                        <div className="grid grid-cols-2 gap-3">
+                          <div><label htmlFor="villa-price" className="mb-1 block text-xs font-semibold text-slate-600">Total Price (₹)</label><Input id="villa-price" type="number" min="1" step="1" inputMode="numeric" value={villaDetails.priceAmount} onChange={(event) => updateVillaDetails("priceAmount", event.target.value)} placeholder="Total price" className="min-h-12 rounded-xl border-blue-100 shadow-sm placeholder:text-slate-400 focus-visible:ring-blue-200" /></div>
+                          <div><label htmlFor="villa-price-per-unit" className="mb-1 block text-xs font-semibold text-slate-600">Per {AREA_UNITS.find((unit) => unit.value === villaDetails.areaUnit)?.label || "Unit"} (₹)</label><Input id="villa-price-per-unit" type="number" min="0.01" step="any" inputMode="decimal" value={villaDetails.pricePerUnit} onChange={(event) => updateVillaDetails("pricePerUnit", event.target.value)} placeholder="Price per unit" className="min-h-12 rounded-xl border-blue-100 shadow-sm placeholder:text-slate-400 focus-visible:ring-blue-200" /></div>
+                        </div>
                         {Number(villaDetails.priceAmount) > 0 && Number(villaDetails.area) > 0 && <p className="mt-1 text-xs font-semibold text-emerald-700">Approx. ₹{money(Number(villaDetails.priceAmount) / Number(villaDetails.area), 0)} per {AREA_UNITS.find((unit) => unit.value === villaDetails.areaUnit)?.label}</p>}
                         {errors.villa_priceAmount && <p className="mt-1 text-xs text-red-600">{errors.villa_priceAmount}</p>}
                       </div>
@@ -770,6 +865,7 @@ export default function BrokerPropertySubmission() {
                         longitude={property.longitude}
                         heightClass="h-[300px]"
                         label="Search the property location or place"
+                        currentLocationMode="preview"
                         onChange={({ latitude, longitude, address }) => setProperty((current) => ({
                           ...current,
                           latitude,

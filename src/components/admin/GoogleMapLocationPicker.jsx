@@ -7,7 +7,7 @@ const GOOGLE_MAPS_KEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY;
 const JAIPUR_CENTER = { lat: 26.9124, lng: 75.7873 };
 let mapsLoader;
 
-function loadGoogleMaps() {
+export function loadGoogleMaps() {
   if (window.google?.maps?.places) return Promise.resolve(window.google.maps);
   if (mapsLoader) return mapsLoader;
   if (!GOOGLE_MAPS_KEY) return Promise.reject(new Error("missing-key"));
@@ -43,11 +43,13 @@ export default function GoogleMapLocationPicker({
   heightClass = "h-[360px]",
   label = "Search an address, area, building or place",
   readOnly = false,
+  currentLocationMode = "select",
 }) {
   const mapNode = useRef(null);
   const searchNode = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const previewLocationRef = useRef(null);
   const autocompleteRef = useRef(null);
   const onChangeRef = useRef(onChange);
   const [mapReady, setMapReady] = useState(false);
@@ -86,6 +88,8 @@ export default function GoogleMapLocationPicker({
       mapRef.current = map;
 
       const updateLocation = (position, status, address) => {
+        previewLocationRef.current?.setMap(null);
+        previewLocationRef.current = null;
         const point = { lat: position.lat(), lng: position.lng() };
         if (!markerRef.current) {
           markerRef.current = new maps.Marker({ map, position: point, draggable: !readOnly });
@@ -145,6 +149,8 @@ export default function GoogleMapLocationPicker({
       if (window.google?.maps?.event && mapRef.current) {
         window.google.maps.event.clearInstanceListeners(mapRef.current);
       }
+      previewLocationRef.current?.setMap(null);
+      previewLocationRef.current = null;
       if (autocompleteRef.current && window.google?.maps?.event) {
         window.google.maps.event.clearInstanceListeners(autocompleteRef.current);
       }
@@ -190,6 +196,35 @@ export default function GoogleMapLocationPicker({
         const position = { lat: coords.latitude, lng: coords.longitude };
         mapRef.current?.panTo(position);
         mapRef.current?.setZoom(17);
+        if (currentLocationMode === "preview" && mapRef.current && window.google?.maps) {
+          previewLocationRef.current?.setMap(null);
+          const maps = window.google.maps;
+          const previewOverlay = new maps.OverlayView();
+          previewOverlay.onAdd = function onAdd() {
+            const element = document.createElement("div");
+            element.className = "plotji-location-pulse";
+            element.setAttribute("role", "img");
+            element.setAttribute("aria-label", "Your current location preview");
+            element.innerHTML = '<span class="plotji-location-pulse__ring"></span><span class="plotji-location-pulse__dot"></span>';
+            this.element = element;
+            this.getPanes().overlayLayer.appendChild(element);
+          };
+          previewOverlay.draw = function draw() {
+            const pixel = this.getProjection()?.fromLatLngToDivPixel(position);
+            if (pixel && this.element) {
+              this.element.style.left = `${pixel.x}px`;
+              this.element.style.top = `${pixel.y}px`;
+            }
+          };
+          previewOverlay.onRemove = function onRemove() {
+            this.element?.remove();
+            this.element = null;
+          };
+          previewOverlay.setMap(mapRef.current);
+          previewLocationRef.current = previewOverlay;
+          setLocationStatus("Current location is blinking blue. Tap the map to place the property marker.");
+          return;
+        }
         if (!markerRef.current && window.google?.maps) {
           markerRef.current = new window.google.maps.Marker({ map: mapRef.current, position, draggable: true });
           markerRef.current.addListener("dragend", () => {

@@ -2,6 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes plotji-location-pulse {
+  0% { transform: scale(0.45); opacity: 0.85; }
+  75%, 100% { transform: scale(1.8); opacity: 0; }
+}
+
+.plotji-location-pulse {
+  position: absolute;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.plotji-location-pulse__ring {
+  position: absolute;
+  inset: 0;
+  border: 3px solid #1685ff;
+  border-radius: 9999px;
+  background: rgb(22 133 255 / 16%);
+  animation: plotji-location-pulse 1.5s ease-out infinite;
+}
+
+.plotji-location-pulse__dot {
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  border: 3px solid white;
+  border-radius: 9999px;
+  background: #0875ff;
+  box-shadow: 0 1px 8px rgb(0 62 150 / 55%);
+}
+
 body {
     margin: 0;
     font-family: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
